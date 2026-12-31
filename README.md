@@ -23,20 +23,47 @@ Aplikasi manajemen perpustakaan berbasis Java Swing dengan MySQL.
 
 ## Menjalankan Aplikasi
 
-### 1. Setup Database
-Pastikan MySQL (MAMP) berjalan di port 8889, lalu:
+### 1. Setup Database & Environment
+Pastikan MySQL berjalan (default kode: `localhost:3306`, user `root`, password kosong). Jika memakai MAMP (umumnya port `8889`) atau konfigurasi lain, atur *environment variable* / *system property* berikut:
+
+- `DB_URL` / `-Ddb.url` (contoh: `jdbc:mysql://localhost:8889/perpustakaan_db?useSSL=false&serverTimezone=Asia/Jakarta`)
+- `DB_USER` / `-Ddb.user` (contoh: `root`)
+- `DB_PASS` / `-Ddb.password` (isi kredensial lokal Anda; jangan tulis password asli ke repo)
+
+Import skema database (sesuaikan path `mysql` dan kredensial lokal):
 ```bash
-/Applications/MAMP/Library/bin/mysql -u root -proot < sql/create_tables.sql
+mysql -h 127.0.0.1 -P 3306 -u root -p < sql/create_tables.sql
+# Contoh MAMP (macOS):
+# /Applications/MAMP/Library/bin/mysql -h 127.0.0.1 -P 8889 -u root -p < sql/create_tables.sql
 ```
 
-### 2. Compile
+### 2. Dependencies & Classpath (`lib/`)
+Pastikan kedua JAR berikut tersedia di folder `lib/`:
+- `lib/mysql-connector-j-8.0.33.jar`
+- `lib/itextpdf-5.5.13.3.jar`
+
+### 3. Compile
+macOS / Linux (separator `:`):
 ```bash
-javac -cp ".:lib/mysql-connector-j-8.0.33.jar" -d out src/Main.java src/config/*.java src/model/*.java src/controller/*.java src/util/*.java src/view/*.java src/view/admin/*.java src/view/user/*.java
+mkdir -p out/production/TechnoLite-PP2-A-2026
+javac -cp "lib/mysql-connector-j-8.0.33.jar:lib/itextpdf-5.5.13.3.jar:src" \
+  -d out/production/TechnoLite-PP2-A-2026 \
+  $(find src -name "*.java")
 ```
 
-### 3. Run
+Windows (separator `;`):
+```cmd
+javac -cp "lib\mysql-connector-j-8.0.33.jar;lib\itextpdf-5.5.13.3.jar;src" -d out\production\TechnoLite-PP2-A-2026 src\Main.java src\config\*.java src\model\*.java src\controller\*.java src\util\*.java src\view\*.java src\view\admin\*.java src\view\user\*.java
+```
+
+### 4. Run
+macOS / Linux:
 ```bash
-java -cp "out:lib/mysql-connector-j-8.0.33.jar" Main
+java -cp "out/production/TechnoLite-PP2-A-2026:lib/mysql-connector-j-8.0.33.jar:lib/itextpdf-5.5.13.3.jar" \
+  -DDB_URL="jdbc:mysql://localhost:3306/perpustakaan_db" \
+  -DDB_USER="root" \
+  -DDB_PASS="<PASSWORD_LOKAL>" \
+  Main
 ```
 
 ## Login

@@ -27,8 +27,6 @@ public class OrderPanel extends JPanel {
     private SimpleDateFormat dateFormat;
     private NumberFormat currencyFormat;
 
-    private static final double DENDA_PER_HARI = 20000;
-
     // Modern colors
     private static final Color PRIMARY_COLOR = new Color(79, 70, 229);
     private static final Color SUCCESS_COLOR = new Color(16, 185, 129);

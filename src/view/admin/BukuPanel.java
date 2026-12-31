@@ -2,6 +2,7 @@ package view.admin;
 
 import controller.BukuController;
 import model.Buku;
+import util.Validator;
 
 import javax.swing.*;
 import javax.swing.border.*;
@@ -354,35 +355,11 @@ public class BukuPanel extends JPanel {
     }
 
     private boolean validateForm() {
-        if (txtJudul.getText().trim().isEmpty()) {
-            showError("Judul tidak boleh kosong!");
+        String error = Validator.validateBuku(txtJudul.getText(), txtPenulis.getText(),
+                txtPenerbit.getText(), txtStok.getText(), txtTahun.getText());
+        if (error != null) {
+            showError(error);
             return false;
-        }
-        if (txtPenulis.getText().trim().isEmpty()) {
-            showError("Penulis tidak boleh kosong!");
-            return false;
-        }
-        if (txtPenerbit.getText().trim().isEmpty()) {
-            showError("Penerbit tidak boleh kosong!");
-            return false;
-        }
-        if (txtStok.getText().trim().isEmpty()) {
-            showError("Stok tidak boleh kosong!");
-            return false;
-        }
-        try {
-            Integer.parseInt(txtStok.getText().trim());
-        } catch (NumberFormatException e) {
-            showError("Stok harus berupa angka!");
-            return false;
-        }
-        if (!txtTahun.getText().trim().isEmpty()) {
-            try {
-                Integer.parseInt(txtTahun.getText().trim());
-            } catch (NumberFormatException e) {
-                showError("Tahun terbit harus berupa angka!");
-                return false;
-            }
         }
         return true;
     }

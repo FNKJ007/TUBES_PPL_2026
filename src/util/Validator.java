@@ -28,6 +28,17 @@ public class Validator {
         return !isEmpty(password) && password.length() >= 6;
     }
 
+    public static boolean isInteger(String value) {
+        if (value == null)
+            return false;
+        try {
+            Integer.parseInt(value.trim());
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     public static boolean isPositiveNumber(String value) {
         try {
             double num = Double.parseDouble(value);
@@ -76,16 +87,28 @@ public class Validator {
         return null;
     }
 
-    public static String validateBuku(String judul, String penulis,
-            String harga, String stok) {
+    public static String validateBuku(String judul, String penulis, String penerbit,
+            String stok, String tahunTerbit) {
         if (isEmpty(judul))
             return "Judul tidak boleh kosong!";
         if (isEmpty(penulis))
             return "Penulis tidak boleh kosong!";
-        if (!isPositiveNumber(harga))
-            return "Harga harus angka positif!";
-        if (!isNonNegativeInteger(stok))
-            return "Stok harus angka >= 0!";
+        if (isEmpty(penerbit))
+            return "Penerbit tidak boleh kosong!";
+        if (isEmpty(stok))
+            return "Stok tidak boleh kosong!";
+        if (!isInteger(stok))
+            return "Stok harus berupa angka!";
+        if (!isEmpty(tahunTerbit) && !isInteger(tahunTerbit))
+            return "Tahun terbit harus berupa angka!";
+        return null;
+    }
+
+    public static String validateHariTerlambat(String hari) {
+        if (!isInteger(hari))
+            return "Masukkan angka yang valid!";
+        if (Integer.parseInt(hari.trim()) <= 0)
+            return "Masukkan angka positif!";
         return null;
     }
 

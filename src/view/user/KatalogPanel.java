@@ -4,6 +4,8 @@ import controller.BukuController;
 import controller.OrderController;
 import model.Buku;
 import model.User;
+import util.DendaCalculator;
+import util.Validator;
 
 import javax.swing.*;
 import javax.swing.border.*;
@@ -243,7 +245,8 @@ public class KatalogPanel extends JPanel {
         borrowPanel.add(Box.createVerticalStrut(6));
 
         // Warning denda
-        JLabel lblWarning = new JLabel("<html><small>Denda terlambat: Rp 20.000/hari</small></html>");
+        JLabel lblWarning = new JLabel("<html><small>Denda terlambat: " + DendaCalculator.formatTarif()
+                + "/hari</small></html>");
         lblWarning.setFont(new Font("SansSerif", Font.PLAIN, 10));
         lblWarning.setForeground(WARNING_COLOR);
         lblWarning.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -391,8 +394,9 @@ public class KatalogPanel extends JPanel {
         int jumlah = (int) spinnerJumlah.getValue();
         int hari = (int) spinnerHari.getValue();
 
-        if (jumlah > selectedBuku.getStok()) {
-            JOptionPane.showMessageDialog(this, "Stok tidak mencukupi! Tersedia: " + selectedBuku.getStok(),
+        String error = Validator.validatePembelian(jumlah, selectedBuku.getStok());
+        if (error != null) {
+            JOptionPane.showMessageDialog(this, error,
                     "Error", JOptionPane.ERROR_MESSAGE);
             return;
         }
@@ -411,11 +415,11 @@ public class KatalogPanel extends JPanel {
                         "Jumlah: %d buku\n" +
                         "Lama Pinjam: %d hari\n" +
                         "Kembali: %s\n\n" +
-                        "Denda keterlambatan: Rp 20.000/hari\n\n" +
+                        "Denda keterlambatan: %s/hari\n\n" +
                         "Lanjutkan peminjaman?",
                 selectedBuku.getJudul(), selectedBuku.getPenulis(),
                 selectedBuku.getPenerbit() != null ? selectedBuku.getPenerbit() : "-",
-                jumlah, hari, sdf.format(tanggalKembali));
+                jumlah, hari, sdf.format(tanggalKembali), DendaCalculator.formatTarif());
 
         int confirm = JOptionPane.showConfirmDialog(this, message,
                 "Konfirmasi", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
@@ -429,7 +433,8 @@ public class KatalogPanel extends JPanel {
                         "Peminjaman berhasil!\n\n" +
                                 "ID Peminjaman: #" + orderId + "\n" +
                                 "Harap kembalikan sebelum: " + sdf.format(tanggalKembali) + "\n\n" +
-                                "Keterlambatan akan dikenakan denda Rp 20.000/hari",
+                                "Keterlambatan akan dikenakan denda "
+                                + DendaCalculator.formatTarif() + "/hari",
                         "Sukses", JOptionPane.INFORMATION_MESSAGE);
 
                 loadData();

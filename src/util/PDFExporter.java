@@ -7,11 +7,8 @@ import com.itextpdf.text.*;
 import com.itextpdf.text.pdf.*;
 import com.itextpdf.text.pdf.draw.LineSeparator;
 
-import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.List;
 
 /**
@@ -20,50 +17,47 @@ import java.util.List;
  */
 public class PDFExporter {
 
-    private static final Font TITLE_FONT = new Font(Font.FontFamily.HELVETICA, 18, Font.BOLD, BaseColor.DARK_GRAY);
-    private static final Font HEADER_FONT = new Font(Font.FontFamily.HELVETICA, 12, Font.BOLD, BaseColor.BLACK);
-    private static final Font NORMAL_FONT = new Font(Font.FontFamily.HELVETICA, 11, Font.NORMAL, BaseColor.BLACK);
-    private static final Font SMALL_FONT = new Font(Font.FontFamily.HELVETICA, 10, Font.NORMAL, BaseColor.GRAY);
-    private static final Font BOLD_FONT = new Font(Font.FontFamily.HELVETICA, 11, Font.BOLD, BaseColor.BLACK);
+    // Define fonts
+    private static Font TITLE_FONT = new Font(Font.FontFamily.HELVETICA, 18, Font.BOLD, BaseColor.DARK_GRAY);
+    private static Font HEADER_FONT = new Font(Font.FontFamily.HELVETICA, 12, Font.BOLD, BaseColor.BLACK);
+    private static Font NORMAL_FONT = new Font(Font.FontFamily.HELVETICA, 11, Font.NORMAL, BaseColor.BLACK);
+    private static Font SMALL_FONT = new Font(Font.FontFamily.HELVETICA, 10, Font.NORMAL, BaseColor.GRAY);
+    private static Font BOLD_FONT = new Font(Font.FontFamily.HELVETICA, 11, Font.BOLD, BaseColor.BLACK);
 
-    private static final BaseColor PRIMARY_COLOR = new BaseColor(41, 128, 185);
-    private static final BaseColor LIGHT_GRAY = new BaseColor(245, 245, 245);
+    // Colors
+    private static BaseColor PRIMARY_COLOR = new BaseColor(41, 128, 185); // Blue
+    private static BaseColor LIGHT_GRAY = new BaseColor(245, 245, 245);
 
+    /**
+     * Export peminjaman receipt to PDF
+     */
     public static boolean exportPeminjaman(Order order, List<OrderDetail> details, String filePath) {
-        if (order == null || details == null || isBlank(filePath)) {
-            System.err.println("Invalid input for exportPeminjaman: order, details, or filePath is null/empty.");
-            return false;
-        }
-
-        File targetFile = ensurePdfExtension(new File(filePath.trim()));
-        ensureParentDirectory(targetFile);
-
-        FileOutputStream fos = null;
-        PdfWriter writer = null;
         Document document = new Document(PageSize.A4, 50, 50, 50, 50);
-        boolean success = false;
 
         try {
-            fos = new FileOutputStream(targetFile);
-            writer = PdfWriter.getInstance(document, fos);
+            PdfWriter.getInstance(document, new FileOutputStream(filePath));
             document.open();
 
             SimpleDateFormat dateFormat = new SimpleDateFormat("dd MMMM yyyy, HH:mm");
             SimpleDateFormat dateOnlyFormat = new SimpleDateFormat("dd MMMM yyyy");
 
+            // Header
             Paragraph header = new Paragraph();
             header.setAlignment(Element.ALIGN_CENTER);
             header.add(new Chunk("TANDA BUKTI PEMINJAMAN", TITLE_FONT));
             header.setSpacingAfter(5);
             document.add(header);
 
+            // Subtitle
             Paragraph subtitle = new Paragraph("Perpustakaan TechnoLite", SMALL_FONT);
             subtitle.setAlignment(Element.ALIGN_CENTER);
             subtitle.setSpacingAfter(20);
             document.add(subtitle);
 
+            // Divider line
             addDividerLine(document);
 
+            // Order Info Table
             PdfPTable infoTable = new PdfPTable(2);
             infoTable.setWidthPercentage(100);
             infoTable.setSpacingBefore(15);
@@ -71,39 +65,41 @@ public class PDFExporter {
             infoTable.setWidths(new float[] { 1, 2 });
 
             addInfoRow(infoTable, "ID Peminjaman", "#" + order.getId());
-            addInfoRow(infoTable, "Tanggal Pinjam", formatDate(order.getTanggalPinjam(), dateFormat));
-            addInfoRow(infoTable, "Tanggal Kembali", formatDate(order.getTanggalKembali(), dateOnlyFormat));
-            addInfoRow(infoTable, "Status", safeUpper(order.getStatus()));
+            addInfoRow(infoTable, "Tanggal Pinjam", dateFormat.format(order.getTanggalPinjam()));
+            addInfoRow(infoTable, "Tanggal Kembali", dateOnlyFormat.format(order.getTanggalKembali()));
+            addInfoRow(infoTable, "Status", order.getStatus().toUpperCase());
 
             document.add(infoTable);
 
+            // Books Section Header
             Paragraph booksHeader = new Paragraph("BUKU YANG DIPINJAM", HEADER_FONT);
             booksHeader.setSpacingBefore(10);
             booksHeader.setSpacingAfter(10);
             document.add(booksHeader);
 
+            // Books Table
             PdfPTable booksTable = new PdfPTable(4);
             booksTable.setWidthPercentage(100);
             booksTable.setWidths(new float[] { 0.5f, 2.5f, 1.5f, 0.5f });
 
+            // Table Header
             addTableHeader(booksTable, "No");
             addTableHeader(booksTable, "Judul Buku");
             addTableHeader(booksTable, "Penulis");
             addTableHeader(booksTable, "Qty");
 
+            // Table Content
             int no = 1;
             for (OrderDetail detail : details) {
-                if (detail == null) {
-                    continue;
-                }
                 addTableCell(booksTable, String.valueOf(no++), Element.ALIGN_CENTER);
-                addTableCell(booksTable, safeText(detail.getBukuJudul()), Element.ALIGN_LEFT);
-                addTableCell(booksTable, safeText(detail.getBukuPenulis()), Element.ALIGN_LEFT);
+                addTableCell(booksTable, detail.getBukuJudul(), Element.ALIGN_LEFT);
+                addTableCell(booksTable, detail.getBukuPenulis(), Element.ALIGN_LEFT);
                 addTableCell(booksTable, String.valueOf(detail.getJumlah()), Element.ALIGN_CENTER);
             }
 
             document.add(booksTable);
 
+            // Footer note
             addDividerLine(document);
 
             Paragraph footer = new Paragraph();
@@ -114,76 +110,62 @@ public class PDFExporter {
             footer.add(new Chunk("Terima kasih telah menggunakan layanan kami.", SMALL_FONT));
             document.add(footer);
 
-            success = true;
+            document.close();
             return true;
 
         } catch (Exception e) {
             e.printStackTrace();
             return false;
-        } finally {
-            closeResources(document, writer, fos);
-            if (!success && targetFile.exists()) {
-                // Hindari file PDF korup tertinggal jika export gagal
-                targetFile.delete();
-            }
         }
     }
 
+    /**
+     * Export report to PDF
+     */
     public static boolean exportReport(List<Order> orders, String filePath) {
-        if (orders == null || isBlank(filePath)) {
-            System.err.println("Invalid input for exportReport: orders or filePath is null/empty.");
-            return false;
-        }
-
-        File targetFile = ensurePdfExtension(new File(filePath.trim()));
-        ensureParentDirectory(targetFile);
-
-        FileOutputStream fos = null;
-        PdfWriter writer = null;
-        Document document = new Document(PageSize.A4.rotate(), 40, 40, 40, 40);
-        boolean success = false;
+        Document document = new Document(PageSize.A4.rotate(), 40, 40, 40, 40); // Landscape for report
 
         try {
-            fos = new FileOutputStream(targetFile);
-            writer = PdfWriter.getInstance(document, fos);
+            PdfWriter.getInstance(document, new FileOutputStream(filePath));
             document.open();
 
             SimpleDateFormat dateFormat = new SimpleDateFormat("dd/MM/yyyy");
             SimpleDateFormat reportDateFormat = new SimpleDateFormat("dd MMMM yyyy, HH:mm");
 
+            // Header
             Paragraph header = new Paragraph();
             header.setAlignment(Element.ALIGN_CENTER);
             header.add(new Chunk("LAPORAN PEMINJAMAN PERPUSTAKAAN", TITLE_FONT));
             header.setSpacingAfter(5);
             document.add(header);
 
-            Paragraph genDate = new Paragraph("Digenerate pada: " + reportDateFormat.format(new Date()), SMALL_FONT);
+            // Generated date
+            Paragraph genDate = new Paragraph("Digenerate pada: " + reportDateFormat.format(new java.util.Date()),
+                    SMALL_FONT);
             genDate.setAlignment(Element.ALIGN_CENTER);
             genDate.setSpacingAfter(20);
             document.add(genDate);
 
             addDividerLine(document);
 
+            // Orders Table
             PdfPTable table = new PdfPTable(5);
             table.setWidthPercentage(100);
             table.setSpacingBefore(15);
             table.setWidths(new float[] { 0.8f, 2.5f, 1.5f, 1.5f, 1.2f });
 
+            // Table Header
             addTableHeader(table, "ID");
             addTableHeader(table, "Peminjam");
             addTableHeader(table, "Tgl Pinjam");
             addTableHeader(table, "Tgl Kembali");
             addTableHeader(table, "Status");
 
+            // Table Content
             int totalPinjam = 0;
             int totalKembali = 0;
-            int validOrderCount = 0;
 
             for (Order order : orders) {
-                if (order == null) {
-                    continue;
-                }
-                validOrderCount++;
                 addTableCell(table, String.valueOf(order.getId()), Element.ALIGN_CENTER);
 
                 String userName = order.getUserName() != null ? order.getUserName() : "-";
@@ -191,18 +173,18 @@ public class PDFExporter {
                     userName = userName.substring(0, 20) + "...";
                 }
                 addTableCell(table, userName, Element.ALIGN_LEFT);
-                addTableCell(table, formatDate(order.getTanggalPinjam(), dateFormat), Element.ALIGN_CENTER);
-                addTableCell(table, formatDate(order.getTanggalKembali(), dateFormat), Element.ALIGN_CENTER);
+                addTableCell(table, dateFormat.format(order.getTanggalPinjam()), Element.ALIGN_CENTER);
+                addTableCell(table, dateFormat.format(order.getTanggalKembali()), Element.ALIGN_CENTER);
 
-                String status = order.getStatus() != null ? order.getStatus() : "-";
-                PdfPCell statusCell = new PdfPCell(new Phrase(status, NORMAL_FONT));
+                // Status with color
+                PdfPCell statusCell = new PdfPCell(new Phrase(order.getStatus(), NORMAL_FONT));
                 statusCell.setHorizontalAlignment(Element.ALIGN_CENTER);
                 statusCell.setPadding(8);
-                if ("dipinjam".equalsIgnoreCase(status)) {
-                    statusCell.setBackgroundColor(new BaseColor(255, 243, 205));
+                if ("dipinjam".equals(order.getStatus())) {
+                    statusCell.setBackgroundColor(new BaseColor(255, 243, 205)); // Yellow-ish
                     totalPinjam++;
-                } else if ("dikembalikan".equalsIgnoreCase(status)) {
-                    statusCell.setBackgroundColor(new BaseColor(212, 237, 218));
+                } else if ("dikembalikan".equals(order.getStatus())) {
+                    statusCell.setBackgroundColor(new BaseColor(212, 237, 218)); // Green-ish
                     totalKembali++;
                 }
                 table.addCell(statusCell);
@@ -210,6 +192,7 @@ public class PDFExporter {
 
             document.add(table);
 
+            // Summary Section
             addDividerLine(document);
 
             Paragraph summaryHeader = new Paragraph("RINGKASAN", HEADER_FONT);
@@ -222,80 +205,22 @@ public class PDFExporter {
             summaryTable.setHorizontalAlignment(Element.ALIGN_LEFT);
             summaryTable.setWidths(new float[] { 2, 1 });
 
-            addSummaryRow(summaryTable, "Total Peminjaman", String.valueOf(validOrderCount));
+            addSummaryRow(summaryTable, "Total Peminjaman", String.valueOf(orders.size()));
             addSummaryRow(summaryTable, "Sedang Dipinjam", String.valueOf(totalPinjam));
             addSummaryRow(summaryTable, "Sudah Dikembalikan", String.valueOf(totalKembali));
 
             document.add(summaryTable);
 
-            success = true;
+            document.close();
             return true;
 
         } catch (Exception e) {
             e.printStackTrace();
             return false;
-        } finally {
-            closeResources(document, writer, fos);
-            if (!success && targetFile.exists()) {
-                targetFile.delete();
-            }
         }
     }
 
-    private static void closeResources(Document document, PdfWriter writer, FileOutputStream fos) {
-        try {
-            if (document != null && document.isOpen()) {
-                document.close();
-            }
-        } catch (Exception ignored) {
-        }
-
-        try {
-            if (writer != null) {
-                writer.close();
-            }
-        } catch (Exception ignored) {
-        }
-
-        try {
-            if (fos != null) {
-                fos.close();
-            }
-        } catch (IOException ignored) {
-        }
-    }
-
-    private static boolean isBlank(String value) {
-        return value == null || value.trim().isEmpty();
-    }
-
-    private static String safeText(String value) {
-        return value != null ? value : "-";
-    }
-
-    private static String safeUpper(String value) {
-        return value != null ? value.toUpperCase() : "-";
-    }
-
-    private static String formatDate(Date date, SimpleDateFormat formatter) {
-        return date != null ? formatter.format(date) : "-";
-    }
-
-    private static File ensurePdfExtension(File file) {
-        String name = file.getName().toLowerCase();
-        if (!name.endsWith(".pdf")) {
-            return new File(file.getParentFile(), file.getName() + ".pdf");
-        }
-        return file;
-    }
-
-    private static void ensureParentDirectory(File file) {
-        File parent = file.getParentFile();
-        if (parent != null && !parent.exists()) {
-            parent.mkdirs();
-        }
-    }
-
+    // Helper methods
     private static void addDividerLine(Document document) throws DocumentException {
         Paragraph line = new Paragraph();
         line.add(new Chunk(new LineSeparator(1, 100, PRIMARY_COLOR, Element.ALIGN_CENTER, -2)));
@@ -323,6 +248,7 @@ public class PDFExporter {
         cell.setPadding(10);
         cell.setBorderColor(BaseColor.WHITE);
 
+        // Set font color to white for header
         Font whiteHeaderFont = new Font(Font.FontFamily.HELVETICA, 11, Font.BOLD, BaseColor.WHITE);
         cell.setPhrase(new Phrase(text, whiteHeaderFont));
 

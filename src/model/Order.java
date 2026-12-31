@@ -3,6 +3,8 @@ package model;
 import java.sql.Timestamp;
 import java.sql.Date;
 
+import util.DendaCalculator;
+
 public class Order {
     private int id;
     private int userId;
@@ -14,9 +16,6 @@ public class Order {
 
     // For display purposes
     private String userName;
-
-    // Late fee per day
-    public static final double DENDA_PER_HARI = 20000;
 
     public Order() {
     }
@@ -30,44 +29,22 @@ public class Order {
 
     // Calculate late fee
     public double hitungDenda() {
-        if (tanggalKembali == null)
-            return 0;
-
-        Date today = new Date(System.currentTimeMillis());
-        Date checkDate = tanggalDikembalikan != null ? tanggalDikembalikan : today;
-
-        if (checkDate.after(tanggalKembali)) {
-            long diffMillis = checkDate.getTime() - tanggalKembali.getTime();
-            long diffDays = diffMillis / (24 * 60 * 60 * 1000);
-            return diffDays * DENDA_PER_HARI;
-        }
-        return 0;
+        return DendaCalculator.hitungDenda(getHariTerlambat());
     }
 
     // Check if late
     public boolean isTerlambat() {
-        if (tanggalKembali == null)
-            return false;
-
-        Date today = new Date(System.currentTimeMillis());
-        Date checkDate = tanggalDikembalikan != null ? tanggalDikembalikan : today;
-
-        return checkDate.after(tanggalKembali);
+        return DendaCalculator.isTerlambat(tanggalKembali, getTanggalCek());
     }
 
     // Get days late
     public long getHariTerlambat() {
-        if (tanggalKembali == null)
-            return 0;
+        return DendaCalculator.hitungHariTerlambat(tanggalKembali, getTanggalCek());
+    }
 
-        Date today = new Date(System.currentTimeMillis());
-        Date checkDate = tanggalDikembalikan != null ? tanggalDikembalikan : today;
-
-        if (checkDate.after(tanggalKembali)) {
-            long diffMillis = checkDate.getTime() - tanggalKembali.getTime();
-            return diffMillis / (24 * 60 * 60 * 1000);
-        }
-        return 0;
+    // Actual return date, or today while the book is still borrowed
+    private Date getTanggalCek() {
+        return tanggalDikembalikan != null ? tanggalDikembalikan : new Date(System.currentTimeMillis());
     }
 
     // Getters and Setters

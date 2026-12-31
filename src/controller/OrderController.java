@@ -10,9 +10,6 @@ import java.util.List;
 
 public class OrderController {
 
-    // Late fee per day
-    public static final double DENDA_PER_HARI = 20000;
-
     // CREATE PEMINJAMAN
     public int createOrder(int userId, Date tanggalKembali) {
         String sql = "INSERT INTO orders (user_id, tanggal_kembali, status, denda) VALUES (?, ?, 'dipinjam', 0)";
@@ -293,22 +290,6 @@ public class OrderController {
                 return rs.getDouble(1);
         } catch (SQLException e) {
             e.printStackTrace();
-        }
-        return 0;
-    }
-
-    // CALCULATE LATE FEE
-    public double hitungDenda(int orderId) {
-        Order order = getById(orderId);
-        if (order == null || order.getTanggalKembali() == null)
-            return 0;
-
-        java.sql.Date today = new java.sql.Date(System.currentTimeMillis());
-
-        if (today.after(order.getTanggalKembali())) {
-            long diffMillis = today.getTime() - order.getTanggalKembali().getTime();
-            long diffDays = diffMillis / (24 * 60 * 60 * 1000);
-            return diffDays * DENDA_PER_HARI;
         }
         return 0;
     }

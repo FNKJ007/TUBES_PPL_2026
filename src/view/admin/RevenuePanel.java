@@ -13,7 +13,9 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import model.Order;
+import util.DendaCalculator;
 import util.PDFExporter;
+import util.Validator;
 
 public class RevenuePanel extends JPanel {
     private JTable table;
@@ -25,8 +27,6 @@ public class RevenuePanel extends JPanel {
     private OrderController orderController;
     private NumberFormat currencyFormat;
     private List<Order> currentOrders;
-
-    private static final double DENDA_PER_HARI = 20000;
 
     // Modern colors
     private static final Color PRIMARY_COLOR = new Color(79, 70, 229);
@@ -321,94 +321,82 @@ public class RevenuePanel extends JPanel {
         int orderId = (int) tableModel.getValueAt(row, 0);
         Order order = orderController.getById(orderId);
 
-        double denda = 0;
-        int hariTerlambat = 0;
-
         if (simulateTerlambat) {
-            // Show dialog to input days late
-            String input = JOptionPane.showInputDialog(this,
-                    "Masukkan jumlah hari keterlambatan:",
-                    "Input Hari Terlambat", JOptionPane.QUESTION_MESSAGE);
-
-            if (input == null || input.trim().isEmpty()) {
-                return;
-            }
-
-            try {
-                hariTerlambat = Integer.parseInt(input.trim());
-                if (hariTerlambat <= 0) {
-                    JOptionPane.showMessageDialog(this, "Masukkan angka positif!",
-                            "Error", JOptionPane.ERROR_MESSAGE);
-                    return;
-                }
-
-                denda = hariTerlambat * DENDA_PER_HARI;
-
-                String message = String.format(
-                        "PENGEMBALIAN TERLAMBAT!\n\n" +
-                                "Peminjaman #%d\n" +
-                                "Terlambat: %d hari\n" +
-                                "Denda: %s\n\n" +
-                                "(Denda = %d hari × Rp 20.000)\n\n" +
-                                "Konfirmasi pengembalian?",
-                        orderId, hariTerlambat, currencyFormat.format(denda), hariTerlambat);
-
-                int confirm = JOptionPane.showConfirmDialog(this, message,
-                        "Konfirmasi Pengembalian Terlambat", JOptionPane.YES_NO_OPTION,
-                        JOptionPane.WARNING_MESSAGE);
-
-                if (confirm != JOptionPane.YES_OPTION) {
-                    return;
-                }
-
-            } catch (NumberFormatException e) {
-                JOptionPane.showMessageDialog(this, "Masukkan angka yang valid!",
-                        "Error", JOptionPane.ERROR_MESSAGE);
-                return;
-            }
+            prosesPengembalianTerlambat(order);
         } else {
-            // Check if actually late
-            denda = order.hitungDenda();
-            hariTerlambat = (int) order.getHariTerlambat();
+            prosesPengembalianHariIni(order);
+        }
+    }
 
-            if (denda > 0) {
-                String message = String.format(
-                        "Peminjaman ini TERLAMBAT %d hari!\n\n" +
-                                "Denda: %s\n\n" +
-                                "Konfirmasi pengembalian dengan denda?",
-                        hariTerlambat, currencyFormat.format(denda));
+    private void prosesPengembalianTerlambat(Order order) {
+        String input = JOptionPane.showInputDialog(this,
+                "Masukkan jumlah hari keterlambatan:",
+                "Input Hari Terlambat", JOptionPane.QUESTION_MESSAGE);
 
-                int confirm = JOptionPane.showConfirmDialog(this, message,
-                        "Konfirmasi", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-
-                if (confirm != JOptionPane.YES_OPTION) {
-                    return;
-                }
-            } else {
-                int confirm = JOptionPane.showConfirmDialog(this,
-                        "Konfirmasi pengembalian tepat waktu?\n\nPeminjaman #" + orderId + "\nDenda: Rp 0",
-                        "Konfirmasi", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
-
-                if (confirm != JOptionPane.YES_OPTION) {
-                    return;
-                }
-            }
+        if (Validator.isEmpty(input)) {
+            return;
         }
 
-        // Calculate actual return date for late returns
-        java.sql.Date actualReturnDate;
-        if (simulateTerlambat && hariTerlambat > 0) {
-            // Set actual return date = batas kembali + hari terlambat
-            Calendar cal = Calendar.getInstance();
-            cal.setTime(order.getTanggalKembali());
-            cal.add(Calendar.DAY_OF_MONTH, hariTerlambat);
-            actualReturnDate = new java.sql.Date(cal.getTimeInMillis());
-        } else {
-            actualReturnDate = new java.sql.Date(System.currentTimeMillis());
+        String error = Validator.validateHariTerlambat(input);
+        if (error != null) {
+            JOptionPane.showMessageDialog(this, error, "Error", JOptionPane.ERROR_MESSAGE);
+            return;
         }
 
-        // Process return with actual date
-        if (orderController.kembalikanBukuDenganTanggal(orderId, denda, actualReturnDate)) {
+        int hariTerlambat = Integer.parseInt(input.trim());
+        double denda = DendaCalculator.hitungDenda(hariTerlambat);
+
+        String message = String.format(
+                "PENGEMBALIAN TERLAMBAT!\n\n" +
+                        "Peminjaman #%d\n" +
+                        "Terlambat: %d hari\n" +
+                        "Denda: %s\n\n" +
+                        "(Denda = %d hari × %s)\n\n" +
+                        "Konfirmasi pengembalian?",
+                order.getId(), hariTerlambat, currencyFormat.format(denda), hariTerlambat,
+                DendaCalculator.formatTarif());
+
+        if (konfirmasi(message, "Konfirmasi Pengembalian Terlambat", JOptionPane.WARNING_MESSAGE)) {
+            simpanPengembalian(order.getId(), denda, tambahHari(order.getTanggalKembali(), hariTerlambat));
+        }
+    }
+
+    private void prosesPengembalianHariIni(Order order) {
+        double denda = order.hitungDenda();
+        boolean disetujui;
+
+        if (denda > 0) {
+            String message = String.format(
+                    "Peminjaman ini TERLAMBAT %d hari!\n\n" +
+                            "Denda: %s\n\n" +
+                            "Konfirmasi pengembalian dengan denda?",
+                    order.getHariTerlambat(), currencyFormat.format(denda));
+            disetujui = konfirmasi(message, "Konfirmasi", JOptionPane.WARNING_MESSAGE);
+        } else {
+            disetujui = konfirmasi(
+                    "Konfirmasi pengembalian tepat waktu?\n\nPeminjaman #" + order.getId() + "\nDenda: Rp 0",
+                    "Konfirmasi", JOptionPane.QUESTION_MESSAGE);
+        }
+
+        if (disetujui) {
+            simpanPengembalian(order.getId(), denda, new java.sql.Date(System.currentTimeMillis()));
+        }
+    }
+
+    private boolean konfirmasi(String message, String title, int messageType) {
+        return JOptionPane.showConfirmDialog(this, message, title,
+                JOptionPane.YES_NO_OPTION, messageType) == JOptionPane.YES_OPTION;
+    }
+
+    private java.sql.Date tambahHari(java.sql.Date tanggal, int hari) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(tanggal);
+        cal.add(Calendar.DAY_OF_MONTH, hari);
+        return new java.sql.Date(cal.getTimeInMillis());
+    }
+
+    private void simpanPengembalian(int orderId, double denda, java.sql.Date tanggalDikembalikan) {
+        if (orderController.kembalikanBukuDenganTanggal(orderId, denda, tanggalDikembalikan)) {
             String successMsg = denda > 0
                     ? "Buku dikembalikan!\n\nDenda yang harus dibayar: " + currencyFormat.format(denda)
                     : "Buku berhasil dikembalikan tepat waktu!";

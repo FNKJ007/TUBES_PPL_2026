@@ -17,17 +17,83 @@ public class OrderController {
     public int createOrder(int userId, Date tanggalKembali) {
         String sql = "INSERT INTO orders (user_id, tanggal_kembali, status, denda) VALUES (?, ?, 'dipinjam', 0)";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-                PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (Connection conn = openTransaction()) {
+            try {
+                try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
-            stmt.setInt(1, userId);
-            stmt.setDate(2, tanggalKembali);
+                    stmt.setInt(1, userId);
+                    stmt.setDate(2, tanggalKembali);
 
-            if (stmt.executeUpdate() > 0) {
-                ResultSet rs = stmt.getGeneratedKeys();
-                if (rs.next()) {
-                    return rs.getInt(1);
+                    if (stmt.executeUpdate() > 0) {
+                        try (ResultSet rs = stmt.getGeneratedKeys()) {
+                            if (rs.next()) {
+                                int orderId = rs.getInt(1);
+                                conn.commit();
+                                return orderId;
+                            }
+                        }
+                    }
                 }
+                throw new SQLException("Gagal mendapatkan ID peminjaman yang baru dibuat.");
+            } catch (SQLException | RuntimeException e) {
+                rollback(conn, e);
+                throw e;
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return -1;
+    }
+
+    // CREATE PEMINJAMAN AND UPDATE STOCK ATOMICALLY
+    public int createOrderWithDetail(int userId, Date tanggalKembali, int bukuId, int jumlah) {
+        if (jumlah <= 0) {
+            System.err.println("Jumlah peminjaman harus lebih dari 0.");
+            return -1;
+        }
+
+        String insertOrderSql = "INSERT INTO orders (user_id, tanggal_kembali, status, denda) "
+                + "VALUES (?, ?, 'dipinjam', 0)";
+        String updateStockSql = "UPDATE buku SET stok = stok - ? WHERE id = ? AND stok >= ?";
+        String insertDetailSql = "INSERT INTO order_detail (order_id, buku_id, jumlah) VALUES (?, ?, ?)";
+
+        try (Connection conn = openTransaction()) {
+            try {
+                int orderId;
+                try (PreparedStatement stmt = conn.prepareStatement(insertOrderSql,
+                        Statement.RETURN_GENERATED_KEYS)) {
+                    stmt.setInt(1, userId);
+                    stmt.setDate(2, tanggalKembali);
+                    stmt.executeUpdate();
+                    try (ResultSet rs = stmt.getGeneratedKeys()) {
+                        if (!rs.next()) {
+                            throw new SQLException("Gagal mendapatkan ID peminjaman yang baru dibuat.");
+                        }
+                        orderId = rs.getInt(1);
+                    }
+                }
+
+                try (PreparedStatement stmt = conn.prepareStatement(updateStockSql)) {
+                    stmt.setInt(1, jumlah);
+                    stmt.setInt(2, bukuId);
+                    stmt.setInt(3, jumlah);
+                    if (stmt.executeUpdate() != 1) {
+                        throw new SQLException("Stok buku tidak mencukupi atau buku tidak ditemukan.");
+                    }
+                }
+
+                try (PreparedStatement stmt = conn.prepareStatement(insertDetailSql)) {
+                    stmt.setInt(1, orderId);
+                    stmt.setInt(2, bukuId);
+                    stmt.setInt(3, jumlah);
+                    stmt.executeUpdate();
+                }
+
+                conn.commit();
+                return orderId;
+            } catch (SQLException | RuntimeException e) {
+                rollback(conn, e);
+                throw e;
             }
         } catch (SQLException e) {
             e.printStackTrace();
@@ -39,14 +105,25 @@ public class OrderController {
     public boolean addOrderDetail(OrderDetail detail) {
         String sql = "INSERT INTO order_detail (order_id, buku_id, jumlah) VALUES (?, ?, ?)";
 
-        try (Connection conn = DatabaseConnection.getConnection();
-                PreparedStatement stmt = conn.prepareStatement(sql)) {
+        try (Connection conn = openTransaction()) {
+            try {
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
 
-            stmt.setInt(1, detail.getOrderId());
-            stmt.setInt(2, detail.getBukuId());
-            stmt.setInt(3, detail.getJumlah());
+                    stmt.setInt(1, detail.getOrderId());
+                    stmt.setInt(2, detail.getBukuId());
+                    stmt.setInt(3, detail.getJumlah());
 
-            return stmt.executeUpdate() > 0;
+                    if (stmt.executeUpdate() <= 0) {
+                        conn.rollback();
+                        return false;
+                    }
+                }
+                conn.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                rollback(conn, e);
+                throw e;
+            }
         } catch (SQLException e) {
             e.printStackTrace();
         }
@@ -238,35 +315,97 @@ public class OrderController {
 
     // UPDATE STATUS - KEMBALIKAN BUKU (with fine calculation) - OLD METHOD
     public boolean kembalikanBuku(int orderId, double denda) {
-        String sql = "UPDATE orders SET status = 'dikembalikan', tanggal_dikembalikan = CURDATE(), denda = ? WHERE id = ?";
+        return returnOrder(orderId, denda, null);
+    }
 
-        try (Connection conn = DatabaseConnection.getConnection();
-                PreparedStatement stmt = conn.prepareStatement(sql)) {
+    // UPDATE STATUS - KEMBALIKAN BUKU with specific return date
+    public boolean kembalikanBukuDenganTanggal(int orderId, double denda, java.sql.Date tanggalDikembalikan) {
+        return returnOrder(orderId, denda, tanggalDikembalikan);
+    }
 
-            stmt.setDouble(1, denda);
-            stmt.setInt(2, orderId);
-            return stmt.executeUpdate() > 0;
+    private boolean returnOrder(int orderId, double denda, java.sql.Date tanggalDikembalikan) {
+        String updateOrderSql = tanggalDikembalikan == null
+                ? "UPDATE orders SET status = 'dikembalikan', tanggal_dikembalikan = CURDATE(), denda = ? "
+                        + "WHERE id = ? AND status = 'dipinjam'"
+                : "UPDATE orders SET status = 'dikembalikan', tanggal_dikembalikan = ?, denda = ? "
+                        + "WHERE id = ? AND status = 'dipinjam'";
+        String getDetailsSql = "SELECT buku_id, jumlah FROM order_detail WHERE order_id = ?";
+        String restoreStockSql = "UPDATE buku SET stok = stok + ? WHERE id = ?";
+
+        try (Connection conn = openTransaction()) {
+            try {
+                try (PreparedStatement stmt = conn.prepareStatement(updateOrderSql)) {
+                    if (tanggalDikembalikan == null) {
+                        stmt.setDouble(1, denda);
+                        stmt.setInt(2, orderId);
+                    } else {
+                        stmt.setDate(1, tanggalDikembalikan);
+                        stmt.setDouble(2, denda);
+                        stmt.setInt(3, orderId);
+                    }
+                    if (stmt.executeUpdate() != 1) {
+                        conn.rollback();
+                        return false;
+                    }
+                }
+
+                List<OrderDetail> details = new ArrayList<>();
+                try (PreparedStatement stmt = conn.prepareStatement(getDetailsSql)) {
+                    stmt.setInt(1, orderId);
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        while (rs.next()) {
+                            details.add(new OrderDetail(orderId, rs.getInt("buku_id"), rs.getInt("jumlah")));
+                        }
+                    }
+                }
+
+                try (PreparedStatement stmt = conn.prepareStatement(restoreStockSql)) {
+                    for (OrderDetail detail : details) {
+                        stmt.setInt(1, detail.getJumlah());
+                        stmt.setInt(2, detail.getBukuId());
+                        if (stmt.executeUpdate() != 1) {
+                            throw new SQLException("Gagal mengembalikan stok buku " + detail.getBukuId() + ".");
+                        }
+                    }
+                }
+
+                conn.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                rollback(conn, e);
+                throw e;
+            }
         } catch (SQLException e) {
             e.printStackTrace();
         }
         return false;
     }
 
-    // UPDATE STATUS - KEMBALIKAN BUKU with specific return date
-    public boolean kembalikanBukuDenganTanggal(int orderId, double denda, java.sql.Date tanggalDikembalikan) {
-        String sql = "UPDATE orders SET status = 'dikembalikan', tanggal_dikembalikan = ?, denda = ? WHERE id = ?";
-
-        try (Connection conn = DatabaseConnection.getConnection();
-                PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setDate(1, tanggalDikembalikan);
-            stmt.setDouble(2, denda);
-            stmt.setInt(3, orderId);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            e.printStackTrace();
+    private Connection openTransaction() throws SQLException {
+        Connection conn = DatabaseConnection.getConnection();
+        if (conn == null) {
+            throw new SQLException("Tidak dapat membuka koneksi database.");
         }
-        return false;
+
+        try {
+            conn.setAutoCommit(false);
+            return conn;
+        } catch (SQLException e) {
+            try {
+                conn.close();
+            } catch (SQLException closeException) {
+                e.addSuppressed(closeException);
+            }
+            throw e;
+        }
+    }
+
+    private void rollback(Connection conn, Throwable cause) {
+        try {
+            conn.rollback();
+        } catch (SQLException rollbackException) {
+            cause.addSuppressed(rollbackException);
+        }
     }
 
     // UPDATE ORDER STATUS

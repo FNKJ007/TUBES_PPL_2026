@@ -3,7 +3,6 @@ package view.user;
 import controller.BukuController;
 import controller.OrderController;
 import model.Buku;
-import model.OrderDetail;
 import model.User;
 
 import javax.swing.*;
@@ -422,13 +421,10 @@ public class KatalogPanel extends JPanel {
                 "Konfirmasi", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
 
         if (confirm == JOptionPane.YES_OPTION) {
-            int orderId = orderController.createOrder(currentUser.getId(), tanggalKembali);
+            int orderId = orderController.createOrderWithDetail(currentUser.getId(), tanggalKembali,
+                    selectedBuku.getId(), jumlah);
 
             if (orderId > 0) {
-                OrderDetail detail = new OrderDetail(orderId, selectedBuku.getId(), jumlah);
-                orderController.addOrderDetail(detail);
-                bukuController.updateStok(selectedBuku.getId(), jumlah);
-
                 JOptionPane.showMessageDialog(this,
                         "Peminjaman berhasil!\n\n" +
                                 "ID Peminjaman: #" + orderId + "\n" +

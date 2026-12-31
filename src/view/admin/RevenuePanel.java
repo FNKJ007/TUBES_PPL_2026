@@ -1,6 +1,5 @@
 package view.admin;
 
-import controller.BukuController;
 import controller.OrderController;
 import java.awt.*;
 import java.text.NumberFormat;
@@ -14,7 +13,6 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import model.Order;
-import model.OrderDetail;
 import util.PDFExporter;
 
 public class RevenuePanel extends JPanel {
@@ -25,7 +23,6 @@ public class RevenuePanel extends JPanel {
     private JLabel lblTerlambat;
     private JLabel lblTotalDenda;
     private OrderController orderController;
-    private BukuController bukuController;
     private NumberFormat currencyFormat;
     private List<Order> currentOrders;
 
@@ -44,7 +41,6 @@ public class RevenuePanel extends JPanel {
 
     public RevenuePanel() {
         orderController = new OrderController();
-        bukuController = new BukuController();
         currencyFormat = NumberFormat.getCurrencyInstance(new Locale("id", "ID"));
         initComponents();
         loadData();
@@ -397,12 +393,6 @@ public class RevenuePanel extends JPanel {
                     return;
                 }
             }
-        }
-
-        // Restore book stock
-        List<OrderDetail> details = orderController.getOrderDetails(orderId);
-        for (OrderDetail detail : details) {
-            bukuController.kembalikanStok(detail.getBukuId(), detail.getJumlah());
         }
 
         // Calculate actual return date for late returns
